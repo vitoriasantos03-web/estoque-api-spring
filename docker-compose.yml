@@ -1,0 +1,35 @@
+# Sobe apenas o PostgreSQL para desenvolvimento local.
+# A aplicação roda fora do Docker (mvn spring-boot:run com o profile
+# "postgres"), o que mantém o ciclo de desenvolvimento simples: recompilar
+# e reiniciar a API não exige reconstruir imagem nenhuma.
+#
+# Uso:
+#   docker compose up -d        # sobe o PostgreSQL
+#   docker compose ps           # confere se está "healthy"
+#   docker compose down         # para o banco (os dados ficam no volume)
+#   docker compose down -v      # para e apaga também os dados
+#
+# Os valores padrão são só para desenvolvimento local e combinam com
+# src/main/resources/application-postgres.properties. Para usar outros,
+# copie .env.example para .env e ajuste (o .env está no .gitignore).
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: estoque-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-estoque}
+      POSTGRES_USER: ${DB_USERNAME:-estoque}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-estoque_dev}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - estoque-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-estoque} -d ${DB_NAME:-estoque}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  estoque-postgres-data:

@@ -11,7 +11,8 @@ Este é um projeto de portfólio/estudo, criado para demonstrar uma API back-end
 - Spring Web
 - Spring Data JPA
 - Bean Validation
-- H2 Database em memória
+- H2 Database em memória (padrão, para rodar e testar sem instalar banco)
+- PostgreSQL (profile `postgres`, via Docker Compose)
 - Maven
 - JUnit 5, Mockito e MockMvc
 
@@ -44,6 +45,9 @@ Pré-requisitos:
 
 - JDK 17 ou superior
 - Maven 3.9+ (ou uma IDE com suporte a Maven)
+- Docker com Docker Compose (somente para a opção com PostgreSQL)
+
+### Opção 1: H2 em memória (padrão)
 
 Na raiz do projeto:
 
@@ -53,7 +57,41 @@ mvn spring-boot:run
 
 A API sobe em `http://localhost:8080`.
 
-O banco usado por padrão é o H2 em memória, então não é preciso instalar nem configurar um banco para testar. Como ele fica só na memória, os produtos cadastrados são apagados quando a aplicação é encerrada.
+O banco usado por padrão é o H2 em memória, então não é preciso instalar nem configurar um banco para testar. Como ele fica só na memória, os produtos cadastrados são apagados quando a aplicação é encerrada. Os testes automatizados (`mvn test`) também usam H2.
+
+### Opção 2: PostgreSQL via Docker Compose
+
+O `docker-compose.yml` sobe apenas o PostgreSQL (a aplicação continua rodando com Maven, fora do Docker, para o ciclo de desenvolvimento ficar simples). Os dados persistem em um volume do Docker entre reinicializações.
+
+1. Suba o banco:
+
+```bash
+docker compose up -d
+docker compose ps   # aguarde o status "healthy"
+```
+
+2. Rode a API com o profile `postgres`:
+
+```bash
+mvn spring-boot:run -Dspring-boot.run.profiles=postgres
+```
+
+A API sobe em `http://localhost:8080`, agora salvando os produtos no PostgreSQL. Para parar o banco depois: `docker compose down` (adicione `-v` se quiser apagar também os dados).
+
+#### Variáveis de ambiente
+
+A conexão com o PostgreSQL é configurada por variáveis de ambiente, lidas em `src/main/resources/application-postgres.properties`. Os padrões abaixo são apenas para desenvolvimento local e já combinam com o `docker-compose.yml`, então nenhum ajuste é necessário para testar na sua máquina:
+
+| Variável | Padrão (desenvolvimento) | Descrição |
+|---|---|---|
+| `DB_HOST` | `localhost` | Host do PostgreSQL |
+| `DB_PORT` | `5432` | Porta do PostgreSQL |
+| `DB_NAME` | `estoque` | Nome do banco |
+| `DB_USERNAME` | `estoque` | Usuário do banco |
+| `DB_PASSWORD` | `estoque_dev` | Senha do banco (só desenvolvimento) |
+| `JPA_DDL_AUTO` | `update` | Estratégia do Hibernate para as tabelas |
+
+Para usar valores diferentes, copie `.env.example` para `.env` e ajuste: o Docker Compose lê o `.env` automaticamente. A aplicação Spring Boot não lê o `.env` sozinha, então exporte as mesmas variáveis no terminal antes de rodar a API (por exemplo, `export DB_PASSWORD=minha_senha_local`). O arquivo `.env` está no `.gitignore`: nunca versione senhas reais nem use os padrões acima fora da sua máquina.
 
 ## Endpoints
 
@@ -160,32 +198,8 @@ Os testes cobrem:
 - **Camadas simples e separadas:** o controller cuida só de HTTP, o service concentra as regras e o repository cuida da persistência. Isso deixa o código fácil de explicar e de testar.
 - **DTOs com `record`:** a entidade JPA não é exposta diretamente na API. Entrada e saída têm formatos próprios e explícitos.
 - **Preço com `BigDecimal`:** valores monetários não devem usar `double`, que pode gerar erros de arredondamento.
-- **H2 em memória por padrão:** qualquer pessoa consegue rodar o projeto sem instalar banco. A troca para PostgreSQL está descrita abaixo.
+- **H2 em memória por padrão, PostgreSQL por profile:** qualquer pessoa consegue rodar e testar o projeto sem instalar banco; com o profile `postgres` e o Docker Compose, a mesma API usa PostgreSQL real, com credenciais vindas de variáveis de ambiente. Como a entidade usa apenas JPA padrão (sem SQL específico de banco), nenhum código muda entre os dois bancos.
 - **Sem autenticação nesta versão:** o foco é o CRUD e a organização da API. Segurança seria um próximo passo, não algo escondido ou simulado.
-
-## Como trocar para PostgreSQL
-
-1. Adicione a dependência do driver no `pom.xml`:
-
-```xml
-<dependency>
-    <groupId>org.postgresql</groupId>
-    <artifactId>postgresql</artifactId>
-    <scope>runtime</scope>
-</dependency>
-```
-
-2. Ajuste `src/main/resources/application.properties`:
-
-```properties
-spring.datasource.url=jdbc:postgresql://localhost:5432/estoque
-spring.datasource.username=seu_usuario
-spring.datasource.password=sua_senha
-spring.datasource.driver-class-name=org.postgresql.Driver
-spring.jpa.hibernate.ddl-auto=update
-```
-
-Em um ambiente real, usuário e senha devem vir de variáveis de ambiente, nunca ficar versionados no repositório.
 
 ## Próximos passos
 
@@ -194,7 +208,8 @@ Em um ambiente real, usuário e senha devem vir de variáveis de ambiente, nunca
 - Autenticação e autorização com Spring Security
 - Documentação interativa com OpenAPI/Swagger
 - Testes de integração com banco real usando Testcontainers
-- Deploy com PostgreSQL e variáveis de ambiente
+- Migrações versionadas do banco com Flyway (substituindo o `ddl-auto=update`)
+- Dockerfile para a aplicação e deploy com PostgreSQL
 
 ## Autora
 
